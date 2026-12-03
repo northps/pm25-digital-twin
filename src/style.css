@@ -1,0 +1,98 @@
+:root {
+  --bg: #05060a;
+  --glass: rgba(12, 16, 28, 0.72);
+  --line: rgba(120, 200, 255, 0.18);
+  --text: #e6f1ff;
+  --dim: #7f8ba3;
+  --accent: #00c8ff;
+  font-family: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); overflow: hidden; }
+#map { position: absolute; inset: 0; }
+
+.hud {
+  position: absolute;
+  z-index: 2;
+  background: var(--glass);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  box-shadow: 0 0 30px rgba(0, 200, 255, 0.06);
+}
+.dim { color: var(--dim); }
+.small { font-size: 12px; line-height: 1.45; }
+.hidden { display: none !important; }
+
+.top {
+  top: 16px; left: 16px; right: 16px;
+  display: flex; align-items: center; justify-content: space-between; gap: 16px;
+  padding: 10px 16px;
+}
+.brand { display: flex; align-items: center; gap: 12px; }
+h1 { font-size: 17px; margin: 0; letter-spacing: 0.3px; }
+h1 + p { margin: 2px 0 0; }
+.pulse {
+  width: 10px; height: 10px; border-radius: 50%; background: var(--accent);
+  box-shadow: 0 0 0 0 rgba(0, 200, 255, 0.7); animation: pulse 2s infinite;
+}
+@keyframes pulse { 70% { box-shadow: 0 0 0 10px rgba(0, 200, 255, 0); } 100% { box-shadow: 0 0 0 0 rgba(0, 200, 255, 0); } }
+
+.search input {
+  width: 260px; padding: 8px 12px; border-radius: 10px;
+  border: 1px solid var(--line); background: rgba(255, 255, 255, 0.04); color: var(--text);
+  outline: none;
+}
+.search input:focus { border-color: var(--accent); }
+
+.left { top: 90px; left: 16px; width: 230px; padding: 14px 16px; }
+.stat { display: grid; grid-template-columns: 1fr auto; align-items: baseline; margin-bottom: 12px; }
+.stat .label { grid-column: 1 / -1; font-size: 11px; text-transform: uppercase; letter-spacing: 1px; color: var(--dim); }
+.stat .value { font-size: 28px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.stat .unit { font-size: 12px; color: var(--dim); text-align: right; }
+.legend { list-style: none; padding: 0; margin: 6px 0 10px; font-size: 12px; }
+.legend li { display: flex; align-items: center; gap: 8px; margin: 4px 0; }
+.legend i { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }
+
+.right { top: 90px; right: 16px; width: 352px; padding: 14px 16px; }
+.right h2 { font-size: 14px; margin: 0 0 6px; font-weight: 500; color: var(--dim); }
+.big { font-size: 34px; margin: 0; font-weight: 600; }
+.badge { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 12px; margin: 6px 0 10px; color: #000; }
+.close { position: absolute; top: 8px; right: 10px; background: none; border: 0; color: var(--dim); font-size: 20px; cursor: pointer; }
+canvas#detailChart { width: 100%; height: 140px; }
+
+.bottom {
+  left: 16px; right: 16px; bottom: 16px;
+  display: flex; align-items: center; gap: 14px; padding: 10px 16px;
+}
+.play {
+  width: 40px; height: 40px; border-radius: 50%; border: 1px solid var(--accent);
+  background: rgba(0, 200, 255, 0.1); color: var(--accent); font-size: 15px; cursor: pointer;
+}
+.timeline { flex: 1; position: relative; }
+.timeline canvas { width: 100%; height: 40px; display: block; }
+.timeline input { width: 100%; margin: 4px 0 0; accent-color: var(--accent); }
+.time { min-width: 150px; text-align: right; font-variant-numeric: tabular-nums; font-size: 14px; }
+
+.status {
+  position: absolute; z-index: 3; left: 50%; top: 50%; transform: translate(-50%, -50%);
+  padding: 12px 18px; border-radius: 10px; background: var(--glass); border: 1px solid var(--line);
+  font-size: 14px;
+}
+.status.error { border-color: #ff1744; color: #ffb3c0; }
+
+/* keep OSM/CARTO attribution visible above the timeline */
+.maplibregl-ctrl-bottom-right { bottom: 84px; }
+
+.deck-tooltip { font-family: inherit !important; border-radius: 8px !important; }
+
+@media (max-width: 760px) {
+  .left { display: none; }
+  .right { left: 16px; width: auto; top: auto; bottom: 90px; }
+  .search input { width: 150px; }
+  #source { display: none; }
+  .maplibregl-ctrl-bottom-right { bottom: 150px; }
+  .time { min-width: 90px; font-size: 12px; }
+}
