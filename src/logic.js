@@ -123,8 +123,9 @@ export function currentHourIndex(times, now = Date.now()) {
 
 // ---------- smooth field ----------
 
-// Bilinear PM2.5 at any point inside the grid. Cells are row-major: lat (south→north), then lon (west→east).
-export function sampleAt(data, hourIndex, lat, lon, grid = GRID) {
+// Bilinear interpolation on a regular grid. get(index) returns the value of a cell
+// (row-major: lat south→north, then lon west→east) or null. Missing corners are skipped.
+export function bilinear(get, grid, lat, lon) {
   const { south, north, west, east } = grid.bbox;
   const nLon = Math.round((east - west) / grid.step) + 1;
   const nLat = Math.round((north - south) / grid.step) + 1;
@@ -132,12 +133,19 @@ export function sampleAt(data, hourIndex, lat, lon, grid = GRID) {
   const fx = Math.min(Math.max((lon - west) / grid.step, 0), nLon - 1);
   const y0 = Math.floor(fy), x0 = Math.floor(fx);
   const y1 = Math.min(y0 + 1, nLat - 1), x1 = Math.min(x0 + 1, nLon - 1);
-  const v = (y, x) => data.cells[y * nLon + x]?.series[hourIndex];
-  const corners = [[v(y0, x0), (1 - (fy - y0)) * (1 - (fx - x0))], [v(y0, x1), (1 - (fy - y0)) * (fx - x0)],
-                   [v(y1, x0), (fy - y0) * (1 - (fx - x0))], [v(y1, x1), (fy - y0) * (fx - x0)]];
+  const ty = fy - y0, tx = fx - x0;
+  const corners = [[y0, x0, (1 - ty) * (1 - tx)], [y0, x1, (1 - ty) * tx], [y1, x0, ty * (1 - tx)], [y1, x1, ty * tx]];
   let sum = 0, w = 0;
-  for (const [val, wt] of corners) if (val != null) { sum += val * wt; w += wt; }
+  for (const [y, x, wt] of corners) {
+    const val = get(y * nLon + x);
+    if (val != null) { sum += val * wt; w += wt; }
+  }
   return w > 0 ? sum / w : null;
+}
+
+// Model PM2.5 at any point and forecast hour.
+export function sampleAt(data, hourIndex, lat, lon, grid = GRID) {
+  return bilinear((i) => data.cells[i]?.series[hourIndex], grid, lat, lon);
 }
 
 // Main cities shown as labelled markers.
