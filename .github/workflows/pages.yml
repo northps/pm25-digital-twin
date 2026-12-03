@@ -28,9 +28,11 @@ jobs:
           node-version: 22
       - run: npm test
       # Air4Thai's server does not send its intermediate certificate, so Node rejects it
-      # (UNABLE_TO_VERIFY_LEAF_SIGNATURE) even though browsers accept it. Fetch the missing
-      # intermediate from the leaf's AIA URL, check it chains to a system root, then trust it.
-      # Verification stays on; if anything fails the twin just runs without sensors.
+      # (UNABLE_TO_VERIFY_LEAF_SIGNATURE) even though browsers accept it. Rebuild the chain:
+      # the missing intermediate from the leaf's AIA URL, plus Let's Encrypt's cross-signed
+      # Gen-Y root (YR1 <- Root YR <- ISRG Root X1; Root YR is not in trust stores yet).
+      # The chain must verify against the runner's system roots before Node is told to use it.
+      # If anything fails, the twin simply runs without sensors.
       - name: Complete Air4Thai TLS chain
         continue-on-error: true
         run: |
@@ -39,12 +41,13 @@ jobs:
           host=air4thai.pcd.go.th
           echo | openssl s_client -connect "$host:443" -servername "$host" 2>/dev/null | openssl x509 > leaf.pem
           url=$(openssl x509 -in leaf.pem -noout -text | grep -m1 -oP 'CA Issuers - URI:\K\S+')
-          echo "intermediate: $url"
+          echo "intermediate from AIA: $url"
           curl -fsSL "$url" -o inter.bin
           openssl x509 -inform DER -in inter.bin -out inter.pem 2>/dev/null || openssl x509 -in inter.bin -out inter.pem
-          openssl verify -CAfile /etc/ssl/certs/ca-certificates.crt inter.pem
-          openssl verify -CAfile /etc/ssl/certs/ca-certificates.crt -untrusted inter.pem leaf.pem
-          echo "NODE_EXTRA_CA_CERTS=$PWD/inter.pem" >> "$GITHUB_ENV"
+          curl -fsSL https://letsencrypt.org/certs/gen-y/root-yr-by-x1.pem -o root-yr-by-x1.pem
+          cat inter.pem root-yr-by-x1.pem > chain.pem
+          openssl verify -CAfile /etc/ssl/certs/ca-certificates.crt -untrusted chain.pem leaf.pem
+          echo "NODE_EXTRA_CA_CERTS=$PWD/chain.pem" >> "$GITHUB_ENV"
       - name: Fetch forecast snapshot
         run: npm run data
       - uses: actions/upload-pages-artifact@v3
