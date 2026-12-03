@@ -40,6 +40,13 @@ h1 + p { margin: 2px 0 0; }
 }
 @keyframes pulse { 70% { box-shadow: 0 0 0 10px rgba(0, 200, 255, 0); } 100% { box-shadow: 0 0 0 0 rgba(0, 200, 255, 0); } }
 
+.tools { display: flex; gap: 10px; align-items: center; }
+.mode {
+  padding: 8px 12px; border-radius: 10px; border: 1px solid var(--line);
+  background: rgba(0, 200, 255, 0.08); color: var(--accent); cursor: pointer; font: inherit; font-size: 13px;
+}
+.mode:hover { border-color: var(--accent); }
+
 .search input {
   width: 260px; padding: 8px 12px; border-radius: 10px;
   border: 1px solid var(--line); background: rgba(255, 255, 255, 0.04); color: var(--text);
@@ -92,7 +99,11 @@ canvas#detailChart { width: 100%; height: 140px; }
 @media (max-width: 760px) {
   .left { display: none; }
   .right { left: 16px; width: auto; top: auto; bottom: 90px; }
-  .search input { width: 150px; }
+  .search input { width: 120px; }
+  .mode { padding: 8px; font-size: 12px; }
+  h1 { font-size: 14px; }
+  h1 .dim { display: none; }
+  .top { padding: 8px 10px; gap: 8px; }
   #source { display: none; }
   .maplibregl-ctrl-bottom-right { bottom: 150px; }
   .time { min-width: 90px; font-size: 12px; }

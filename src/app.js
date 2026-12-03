@@ -1,8 +1,8 @@
 import {
-  BANDS, classify, valuesAt, summarize, nearestCell, ageHours, currentHourIndex,
+  BANDS, GRID, CITIES, classify, valuesAt, summarize, nearestCell, ageHours, currentHourIndex, sampleAt, rampColor,
 } from "./logic.js";
 
-const { DeckGL, ColumnLayer, ScatterplotLayer, FlyToInterpolator } = deck;
+const { DeckGL, ColumnLayer, ScatterplotLayer, BitmapLayer, TextLayer, FlyToInterpolator } = deck;
 
 // Pre-fetched by GitHub Actions every 3 h (scripts/fetch-data.mjs) so visitors never hit the API.
 const DATA_URL = "data/latest.json";
@@ -13,8 +13,12 @@ const $ = (id) => document.getElementById(id);
 const fmt = (v, d = 0) => (v == null ? "–" : v.toFixed(d));
 const css = ([r, g, b], a = 1) => `rgba(${r},${g},${b},${a})`;
 
-const state = { data: null, hour: 0, selected: null, playing: false, timer: null };
-let viewState = { longitude: 101.2, latitude: 12.6, zoom: 5.1, pitch: 52, bearing: -12 };
+const state = { data: null, hour: 0, selected: null, playing: false, timer: null, mode: "map" };
+const VIEWS = {
+  map: { longitude: 100.9, latitude: 13.2, zoom: 5.0, pitch: 0, bearing: 0 },
+  "3d": { longitude: 101.2, latitude: 12.6, zoom: 5.1, pitch: 52, bearing: -12 },
+};
+let viewState = VIEWS.map;
 
 // ---------- map ----------
 const deckgl = new DeckGL({
@@ -23,53 +27,157 @@ const deckgl = new DeckGL({
   initialViewState: viewState,
   controller: true,
   onViewStateChange: ({ viewState: v }) => { viewState = v; },
-  getTooltip: ({ object }) =>
-    object && {
-      html: `<b>${fmt(object.pm25, 1)} µg/m³</b><br/>${classify(object.pm25).level}<br/>
-             <span style="opacity:.6">${object.lat.toFixed(2)}°N, ${object.lon.toFixed(2)}°E</span>`,
+  getTooltip: ({ object, layer, coordinate }) => {
+    let v, lat, lon, name;
+    if (object) ({ pm25: v, lat, lon, name } = object);
+    else if (layer?.id === "field" && coordinate) {
+      [lon, lat] = coordinate;
+      v = sampleAt(state.data, state.hour, lat, lon);
+    } else return null;
+    return {
+      html: `${name ? `<b>${name}</b><br/>` : ""}<b>${fmt(v, 1)} µg/m³</b> · ${classify(v).level}<br/>
+             <span style="opacity:.6">${lat.toFixed(2)}°N, ${lon.toFixed(2)}°E</span>`,
       style: { background: "rgba(12,16,28,.92)", color: "#e6f1ff", fontSize: "12px" },
-    },
+    };
+  },
   layers: [],
 });
 
-function render() {
-  if (!state.data) return;
+// Smooth colour field for one hour, drawn into a canvas and laid over the map.
+// Rows are spaced in Web Mercator so the image lines up with the basemap.
+const FIELD_PX_PER_DEG = 12; // low-res on purpose: the GPU's linear filtering smooths it
+const fieldCache = new Map();
+function fieldImage(hour) {
+  if (fieldCache.has(hour)) return fieldCache.get(hour);
+  const { south, north, west, east } = GRID.bbox;
+  const h = GRID.step / 2;
+  const b = { s: south - h, n: north + h, w: west - h, e: east + h };
+  const W = Math.round((b.e - b.w) * FIELD_PX_PER_DEG);
+  const H = Math.round((b.n - b.s) * FIELD_PX_PER_DEG);
+  const merc = (lat) => Math.log(Math.tan(Math.PI / 4 + (lat * Math.PI) / 360));
+  const unmerc = (y) => (Math.atan(Math.exp(y)) - Math.PI / 4) * (360 / Math.PI);
+  const yN = merc(b.n), yS = merc(b.s);
+  const img = new ImageData(W, H);
+  for (let py = 0; py < H; py++) {
+    const lat = unmerc(yN - ((py + 0.5) / H) * (yN - yS));
+    for (let px = 0; px < W; px++) {
+      const lon = b.w + ((px + 0.5) / W) * (b.e - b.w);
+      const v = sampleAt(state.data, hour, lat, lon);
+      const i = (py * W + px) * 4;
+      if (v == null) continue;
+      const [r, g, bl] = rampColor(v);
+      // fade out over the last degree so the field has no hard rectangular edge
+      const edge = Math.min(lat - b.s, b.n - lat, lon - b.w, b.e - lon);
+      img.data[i] = r; img.data[i + 1] = g; img.data[i + 2] = bl; img.data[i + 3] = 130 * Math.min(1, edge);
+    }
+  }
+  const out = { image: img, bounds: [b.w, b.s, b.e, b.n] };
+  if (fieldCache.size > 24) fieldCache.delete(fieldCache.keys().next().value);
+  fieldCache.set(hour, out);
+  return out;
+}
+
+function cityValues() {
+  return CITIES.map((c) => ({ ...c, pm25: sampleAt(state.data, state.hour, c.lat, c.lon) }));
+}
+
+function mapLayers() {
+  const f = fieldImage(state.hour);
+  const cities = cityValues();
+  const sel = state.selected;
+  return [
+    new BitmapLayer({
+      id: "field", image: f.image, bounds: f.bounds, pickable: true,
+      textureParameters: { minFilter: "linear", magFilter: "linear" },
+    }),
+    new ScatterplotLayer({
+      id: "city-dots",
+      data: cities,
+      pickable: true,
+      getPosition: (d) => [d.lon, d.lat],
+      getRadius: 5,
+      radiusUnits: "pixels",
+      stroked: true,
+      lineWidthUnits: "pixels",
+      getLineWidth: (d) => (sel?.name === d.name ? 3 : 1.5),
+      getLineColor: [255, 255, 255, 230],
+      getFillColor: (d) => classify(d.pm25).color,
+      updateTriggers: { getFillColor: state.hour, getLineWidth: sel?.name },
+      onClick: ({ object }) => object && selectCity(object),
+    }),
+    new TextLayer({
+      id: "city-labels",
+      data: cities,
+      pickable: true,
+      getPosition: (d) => [d.lon, d.lat],
+      getText: (d) => `${d.name}  ${fmt(d.pm25, 0)}`,
+      getSize: 12,
+      getColor: [230, 241, 255],
+      getPixelOffset: (d) => [d.left ? -10 : 10, 0],
+      getTextAnchor: (d) => (d.left ? "end" : "start"),
+      getAlignmentBaseline: "center",
+      fontFamily: "Inter, system-ui, sans-serif",
+      fontWeight: 600,
+      background: true,
+      getBackgroundColor: [12, 16, 28, 200],
+      backgroundPadding: [5, 3],
+      updateTriggers: { getText: state.hour },
+      onClick: ({ object }) => object && selectCity(object),
+    }),
+  ];
+}
+
+function columnLayers() {
   const values = valuesAt(state.data, state.hour);
   const sel = state.selected;
-  deckgl.setProps({
-    layers: [
-      new ScatterplotLayer({
-        id: "glow",
-        data: values.filter((v) => v.pm25 != null),
-        getPosition: (d) => [d.lon, d.lat],
-        getRadius: 26000,
-        getFillColor: (d) => [...classify(d.pm25).color, 38],
-        updateTriggers: { getFillColor: state.hour },
-      }),
-      new ColumnLayer({
-        id: "pm25",
-        data: values,
-        diskResolution: 6,
-        radius: 19000,
-        extruded: true,
-        pickable: true,
-        elevationScale: 900,
-        getPosition: (d) => [d.lon, d.lat],
-        getElevation: (d) => d.pm25 ?? 0,
-        getFillColor: (d) => {
-          const c = classify(d.pm25).color;
-          const isSel = sel && d.lat === sel.lat && d.lon === sel.lon;
-          return isSel ? [255, 255, 255, 255] : [...c, 225];
-        },
-        material: { ambient: 0.6, diffuse: 0.6, shininess: 40 },
-        transitions: { getElevation: 350, getFillColor: 350 },
-        updateTriggers: { getElevation: state.hour, getFillColor: [state.hour, sel?.lat, sel?.lon] },
-        onClick: ({ object }) => object && select(object.lat, object.lon),
-      }),
-    ],
-  });
-  updateHud(values);
+  return [
+    new ScatterplotLayer({
+      id: "glow",
+      data: values.filter((v) => v.pm25 != null),
+      getPosition: (d) => [d.lon, d.lat],
+      getRadius: 26000,
+      getFillColor: (d) => [...classify(d.pm25).color, 38],
+      updateTriggers: { getFillColor: state.hour },
+    }),
+    new ColumnLayer({
+      id: "pm25",
+      data: values,
+      diskResolution: 6,
+      radius: 19000,
+      extruded: true,
+      pickable: true,
+      elevationScale: 900,
+      getPosition: (d) => [d.lon, d.lat],
+      getElevation: (d) => d.pm25 ?? 0,
+      getFillColor: (d) => {
+        const c = classify(d.pm25).color;
+        const isSel = sel && d.lat === sel.lat && d.lon === sel.lon;
+        return isSel ? [255, 255, 255, 255] : [...c, 225];
+      },
+      material: { ambient: 0.6, diffuse: 0.6, shininess: 40 },
+      transitions: { getElevation: 350, getFillColor: 350 },
+      updateTriggers: { getElevation: state.hour, getFillColor: [state.hour, sel?.lat, sel?.lon] },
+      onClick: ({ object }) => object && select(object.lat, object.lon),
+    }),
+  ];
 }
+
+function render() {
+  if (!state.data) return;
+  deckgl.setProps({ layers: state.mode === "map" ? mapLayers() : columnLayers() });
+  updateHud(valuesAt(state.data, state.hour));
+}
+
+function setMode(mode) {
+  state.mode = mode;
+  $("mode").textContent = mode === "map" ? "3D columns" : "Flat map";
+  $("hint").textContent = mode === "map"
+    ? "Colour = PM2.5 level. Hover anywhere for the value, click a city for its 72-hour forecast."
+    : "Column height = PM2.5. Right-drag to rotate, scroll to zoom, click a column for its forecast.";
+  deckgl.setProps({ initialViewState: { ...VIEWS[mode], transitionDuration: 900 } });
+  render();
+}
+$("mode").onclick = () => setMode(state.mode === "map" ? "3d" : "map");
 
 // ---------- HUD ----------
 function updateHud(values) {
@@ -121,6 +229,18 @@ function select(lat, lon) {
   const cell = nearestCell(state.data, lat, lon);
   if (!cell) return;
   state.selected = cell;
+  $("detail").classList.remove("hidden");
+  render();
+}
+
+function selectCity(city) {
+  state.selected = {
+    name: city.name,
+    label: city.name,
+    lat: city.lat,
+    lon: city.lon,
+    series: state.data.times.map((_, i) => sampleAt(state.data, i, city.lat, city.lon)),
+  };
   $("detail").classList.remove("hidden");
   render();
 }
@@ -202,13 +322,17 @@ $("search").onsubmit = async (e) => {
     if (!hit) { $("q").value = ""; $("q").placeholder = `Not found: ${q}`; return; }
     deckgl.setProps({
       initialViewState: {
-        ...viewState, longitude: hit.longitude, latitude: hit.latitude, zoom: 7, pitch: 55,
+        ...viewState, longitude: hit.longitude, latitude: hit.latitude, zoom: 7,
         transitionDuration: 1800, transitionInterpolator: new FlyToInterpolator(),
       },
     });
-    select(hit.latitude, hit.longitude);
-    state.selected.label = `${hit.name}${hit.country ? ", " + hit.country : ""} (nearest cell)`;
-    drawDetail();
+    if (state.mode === "map") {
+      selectCity({ name: `${hit.name}${hit.country ? ", " + hit.country : ""}`, lat: hit.latitude, lon: hit.longitude });
+    } else {
+      select(hit.latitude, hit.longitude);
+      state.selected.label = `${hit.name}${hit.country ? ", " + hit.country : ""} (nearest cell)`;
+      drawDetail();
+    }
   } catch (err) {
     $("q").placeholder = "Search failed";
   }

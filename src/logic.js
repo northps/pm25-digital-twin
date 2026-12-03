@@ -120,3 +120,57 @@ export function currentHourIndex(times, now = Date.now()) {
   });
   return best;
 }
+
+// ---------- smooth field ----------
+
+// Bilinear PM2.5 at any point inside the grid. Cells are row-major: lat (south→north), then lon (west→east).
+export function sampleAt(data, hourIndex, lat, lon, grid = GRID) {
+  const { south, north, west, east } = grid.bbox;
+  const nLon = Math.round((east - west) / grid.step) + 1;
+  const nLat = Math.round((north - south) / grid.step) + 1;
+  const fy = Math.min(Math.max((lat - south) / grid.step, 0), nLat - 1);
+  const fx = Math.min(Math.max((lon - west) / grid.step, 0), nLon - 1);
+  const y0 = Math.floor(fy), x0 = Math.floor(fx);
+  const y1 = Math.min(y0 + 1, nLat - 1), x1 = Math.min(x0 + 1, nLon - 1);
+  const v = (y, x) => data.cells[y * nLon + x]?.series[hourIndex];
+  const corners = [[v(y0, x0), (1 - (fy - y0)) * (1 - (fx - x0))], [v(y0, x1), (1 - (fy - y0)) * (fx - x0)],
+                   [v(y1, x0), (fy - y0) * (1 - (fx - x0))], [v(y1, x1), (fy - y0) * (fx - x0)]];
+  let sum = 0, w = 0;
+  for (const [val, wt] of corners) if (val != null) { sum += val * wt; w += wt; }
+  return w > 0 ? sum / w : null;
+}
+
+// Main cities shown as labelled markers.
+export const CITIES = [
+  { name: "Bangkok", lat: 13.756, lon: 100.502 },
+  { name: "Chiang Mai", lat: 18.788, lon: 98.985, left: true },
+  { name: "Chiang Rai", lat: 19.91, lon: 99.84 },
+  { name: "Mae Hong Son", lat: 19.3, lon: 97.97, left: true },
+  { name: "Nan", lat: 18.78, lon: 100.78 },
+  { name: "Phitsanulok", lat: 16.82, lon: 100.26 },
+  { name: "Udon Thani", lat: 17.41, lon: 102.79 },
+  { name: "Khon Kaen", lat: 16.44, lon: 102.83 },
+  { name: "Nakhon Ratchasima", lat: 14.97, lon: 102.1 },
+  { name: "Ubon Ratchathani", lat: 15.24, lon: 104.85 },
+  { name: "Pattaya", lat: 12.93, lon: 100.88 },
+  { name: "Hua Hin", lat: 12.57, lon: 99.96, left: true },
+  { name: "Surat Thani", lat: 9.14, lon: 99.33 },
+  { name: "Phuket", lat: 7.88, lon: 98.39 },
+  { name: "Hat Yai", lat: 7.01, lon: 100.47 },
+];
+
+// Continuous colour for the smooth field: blends between band colours at band midpoints.
+const RAMP = [[0, 0], [10, 0], [20, 1], [31, 2], [56, 3], [90, 4]];
+export function rampColor(pm25) {
+  if (pm25 == null) return null;
+  for (let i = 1; i < RAMP.length; i++) {
+    const [v1, b1] = RAMP[i];
+    if (pm25 <= v1) {
+      const [v0, b0] = RAMP[i - 1];
+      const t = v1 === v0 ? 0 : (pm25 - v0) / (v1 - v0);
+      const c0 = BANDS[b0].color, c1 = BANDS[b1].color;
+      return c0.map((c, k) => Math.round(c + (c1[k] - c) * t));
+    }
+  }
+  return BANDS.at(-1).color;
+}
