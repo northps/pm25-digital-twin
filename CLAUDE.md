@@ -1,12 +1,14 @@
 # CLAUDE.md — brief for AI assistants working on pm25-digital-twin
 
 ## What this project is
-A static, single-page 3D PM2.5 map of Thailand (deck.gl + MapLibre from CDN, Open-Meteo data).
-Hosted on GitHub Pages straight from `main` — there is no build step.
+A static, single-page 3D PM2.5 map of Thailand (deck.gl + MapLibre from CDN).
+`.github/workflows/pages.yml` runs `scripts/fetch-data.mjs` every 3 h to write `data/latest.json`
+(Open-Meteo) and deploys the site to GitHub Pages. The page only reads that file.
 
 ## Constraints
 - No bundler, no npm runtime dependencies. CDN versions are pinned in `index.html`.
-- No API keys. Keep total Open-Meteo calls per page load ≤ 6 (100 locations per call).
+- No API keys. The page must never call the air-quality API directly (it hit 429 when it did).
+- `data/` is generated, not committed.
 - `src/logic.js` must stay pure: no DOM, no `fetch`, no globals — so `node --test` can run it.
 
 ## Do not
@@ -17,6 +19,7 @@ Hosted on GitHub Pages straight from `main` — there is no build step.
 ## How to check your work
 ```bash
 npm test                  # logic tests
+npm run data              # fetch a snapshot
 python -m http.server     # then open the page and check the console is clean
 ```
 

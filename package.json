@@ -5,7 +5,8 @@
   "type": "module",
   "description": "3D PM2.5 digital twin of Thailand with a 72-hour forecast timeline",
   "scripts": {
-    "test": "node --test"
+    "test": "node --test",
+    "data": "node scripts/fetch-data.mjs"
   },
   "license": "MIT"
 }
