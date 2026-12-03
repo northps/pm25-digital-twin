@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>PM2.5 Digital Twin · Thailand</title>
-  <meta name="description" content="3D PM2.5 digital twin of Thailand with a 72-hour forecast timeline." />
+  <meta name="description" content="A digital twin of Thailand's air: CAMS forecast corrected by live Air4Thai sensors, with wind and a smoke-plume what-if simulator." />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.css" />
   <link rel="stylesheet" href="src/style.css" />
   <script src="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
@@ -12,41 +12,62 @@
 </head>
 <body>
   <div id="map"></div>
+  <canvas id="wind"></canvas>
 
   <header class="hud top">
     <div class="brand">
       <span class="pulse"></span>
       <div>
         <h1>PM2.5 Digital Twin <span class="dim">· Thailand</span></h1>
-        <p class="dim small" id="source">Loading forecast…</p>
+        <p class="dim small" id="source">Syncing with sensors…</p>
       </div>
     </div>
     <div class="tools">
-    <button id="mode" class="mode" type="button">3D columns</button>
-    <form id="search" class="search" autocomplete="off">
-      <input id="q" type="search" placeholder="Fly to a place… (e.g. Chiang Mai)" />
-    </form>
+      <div class="seg" role="group" aria-label="Layer">
+        <button id="layerTwin" class="on" type="button" title="Model corrected by live sensors">Twin</button>
+        <button id="layerModel" type="button" title="Raw CAMS forecast">Model</button>
+      </div>
+      <button id="mode" class="btn" type="button">3D</button>
+      <button id="panelBtn" class="btn" type="button">☰</button>
+      <form id="search" class="search" autocomplete="off">
+        <input id="q" type="search" placeholder="Fly to a place… (e.g. Chiang Mai)" />
+      </form>
     </div>
   </header>
 
-  <aside class="hud left">
-    <div class="stat">
-      <span class="label">Mean PM2.5</span>
-      <span class="value" id="mean">–</span>
-      <span class="unit">µg/m³</span>
-    </div>
-    <div class="stat">
-      <span class="label">Peak cell</span>
-      <span class="value" id="peak">–</span>
-      <span class="unit" id="peakAt"></span>
-    </div>
-    <div class="stat">
-      <span class="label">Area above moderate</span>
-      <span class="value" id="share">–</span>
-      <span class="unit">%</span>
-    </div>
-    <ul class="legend" id="legend"></ul>
-    <p class="dim small" id="hint">Colour = PM2.5 level. Hover anywhere for the value, click a city for its 72-hour forecast.</p>
+  <aside class="hud left" id="panel">
+    <section>
+      <div class="stats">
+        <div class="stat"><span class="label">Mean PM2.5</span><span class="value" id="mean">–</span></div>
+        <div class="stat"><span class="label">Peak</span><span class="value" id="peak">–</span></div>
+        <div class="stat"><span class="label">Above moderate</span><span class="value"><span id="share">–</span><small>%</small></span></div>
+      </div>
+      <div class="dim small" id="peakAt"></div>
+    </section>
+
+    <section>
+      <h3>Sync with reality</h3>
+      <div id="sync" class="small dim">Loading sensors…</div>
+    </section>
+
+    <section>
+      <h3>What-if: smoke from a fire</h3>
+      <div id="fireSizes" class="chips"></div>
+      <div class="row gap">
+        <button id="fireBtn" class="btn fire" type="button">🔥 Add a fire</button>
+        <button id="clearFires" class="btn" type="button" style="display:none">Clear</button>
+      </div>
+      <div id="impact" class="small"></div>
+      <p class="tiny dim">Simplified Gaussian plume using the forecast wind. Illustrative only.</p>
+    </section>
+
+    <section>
+      <h3>Layers</h3>
+      <label class="toggle"><input id="windToggle" type="checkbox" checked /> Wind flow</label>
+      <label class="toggle"><input id="sensorToggle" type="checkbox" checked /> Ground sensors</label>
+      <ul class="legend" id="legend"></ul>
+      <p class="tiny dim">Hover anywhere for a value · click the map or a city for its 72-hour outlook.</p>
+    </section>
   </aside>
 
   <aside class="hud right hidden" id="detail">
@@ -54,12 +75,14 @@
     <h2 id="detailTitle">–</h2>
     <p class="big"><span id="detailValue">–</span> <span class="unit">µg/m³</span></p>
     <p id="detailLevel" class="badge">–</p>
+    <p class="small" id="detailSensor"></p>
     <canvas id="detailChart" width="320" height="140"></canvas>
-    <p class="dim small">Next 72 h here. Dashed line = selected hour.</p>
+    <p class="tiny dim">Next 72 h · <span class="key solid"></span> twin <span class="key dashed"></span> model <span class="key dot"></span> sensor · dashed line = selected hour</p>
   </aside>
 
   <footer class="hud bottom">
     <button id="play" class="play" aria-label="Play">▶</button>
+    <button id="now" class="btn now" type="button">Now</button>
     <div class="timeline">
       <canvas id="spark" width="900" height="40"></canvas>
       <input id="hour" type="range" min="0" max="71" value="0" />
@@ -67,7 +90,7 @@
     <div class="time" id="time">–</div>
   </footer>
 
-  <div id="status" class="status">Loading 72-hour forecast…</div>
+  <div id="status" class="status">Syncing the twin…</div>
 
   <script type="module" src="src/app.js"></script>
 </body>

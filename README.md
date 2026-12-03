@@ -1,35 +1,55 @@
 # pm25-digital-twin
 
-A 3D, time-scrubbable PM2.5 map of Thailand — a small "digital twin" of the air over the country for the next 72 hours.
+A digital twin of the air over Thailand: a PM2.5 forecast model that is **continuously corrected by real ground sensors**, driven by **forecast wind**, with a **what-if simulator** for smoke from fires.
 
-**Live demo:** https://northps.github.io/pm25-digital-twin/
+**Live:** https://northps.github.io/pm25-digital-twin/
 
-- **Weather-map view:** a smooth PM2.5 colour field over the map, with live values on 15 major cities
-- **Hover anywhere** for the value there; **click a city** (or search any place) for its 72-hour forecast
-- **72-hour timeline** with play/pause and a national-mean sparkline
-- **3D mode:** 527 hex columns on a 0.5° grid, height = PM2.5
+## Why "digital twin" and not just a map
+
+| A twin needs… | Here |
+|---|---|
+| **A model of the system** | CAMS 72-hour PM2.5 forecast on a 0.5° grid (527 cells) + 10 m wind on a 1° grid |
+| **Live data from the real system** | ~180 Air4Thai ground stations (Pollution Control Department), hourly |
+| **Synchronisation** | Data assimilation: the model is pulled toward what the sensors measure, then the correction fades over the forecast horizon |
+| **Proof it matches reality** | Error vs sensors shown live, twin tested *leave-one-out*, and tracked run-to-run |
+| **Simulation / what-if** | Drop a fire on the map → a smoke plume follows the forecast wind and shows which cities get extra PM2.5 |
+
+On the first real run, CAMS under-predicted Thai ground stations by about half (e.g. Bangkok sensor 29.8 µg/m³ vs model ~16). That gap is exactly what the twin layer closes.
+
+## Features
+
+- **Twin / Model toggle**: corrected field vs raw forecast
+- **Ground sensors**: every live station, coloured by what it measured; hover for measured vs model vs twin
+- **Wind flow**: animated particles from the 72-hour wind forecast
+- **What-if fire**: field burn / forest fire / large wildfire, place as many as you like, scrub time and watch the plume swing with the wind
+- **Sync panel**: sensors live, last reading time, model error → twin error, bias, and the error history over the last 7 days
+- **Any point**: hover for its value and wind, click for a 72-hour outlook (twin, model, nearest sensor)
+- **72-hour timeline** with play/pause and a "Now" button; **3D columns** view
 - Colours follow Thailand's PCD PM2.5 bands (µg/m³): ≤15 very good · ≤25 good · ≤37.5 moderate · ≤75 unhealthy for some · >75 unhealthy
-
-No backend, no API key: a static page using [deck.gl](https://deck.gl) and [MapLibre](https://maplibre.org), fed by a forecast snapshot that GitHub Actions fetches from the [Open-Meteo Air Quality API](https://open-meteo.com/en/docs/air-quality-api) every 3 hours.
 
 ## How it works
 
 ```
-GitHub Actions (every 3 h)            GitHub Pages                 Browser
-scripts/fetch-data.mjs  ──►  data/latest.json + page  ──►  reads one static file
-  527 cells × 72 h, retries on 429                          shows "data updated … ago"
+GitHub Actions, every 3 h                          GitHub Pages             Browser
+scripts/fetch-data.mjs                                                    
+  ├─ CAMS PM2.5 forecast   527 cells × 72 h  ─┐                         
+  ├─ wind forecast         144 cells × 72 h   ├─► data/latest.json ──► model + sensors + wind
+  ├─ Air4Thai sensors      ~180 stations      │                          assimilation in the page
+  └─ previous snapshot     error history     ─┘                          what-if runs locally
 ```
 
-The first version called Open-Meteo straight from the browser — 527 locations per page view — and hit `429 Too Many Requests` within minutes of going live. CAMS forecasts only update about twice a day, so fetching once on a schedule and serving a static snapshot is both cheaper and faster. The page shows when the snapshot was made and warns if it is more than 12 h old.
+- **Assimilation** (`src/twin.js`): residual = measured − model at each station; spread with inverse-distance weights (150 km scale) that relax to zero away from stations; applied fully at the sensor hour and fading with a 12 h e-folding time.
+- **Skill**: for each station, the twin is rebuilt *without* that station and compared with its reading (leave-one-out), so the error is not just the twin grading itself.
+- **Plume**: steady-state Gaussian plume (Briggs class C, hourly meander, 1 km mixing layer, 300 km removal). Illustrative, not a dispersion model you'd use for permits.
+- **Resilience**: sensors, wind and history are optional; if Air4Thai is down the page falls back to the model and says so. The browser never calls the APIs, so visitors can't hit rate limits.
 
 ## Run locally
 
 ```bash
 git clone https://github.com/northps/pm25-digital-twin
 cd pm25-digital-twin
-npm run data              # fetch a snapshot into data/latest.json
+npm run data              # build data/latest.json from the live sources
 python -m http.server 8000
-# open http://localhost:8000
 ```
 
 ## Tests
@@ -38,30 +58,30 @@ python -m http.server 8000
 npm test      # node --test, no dependencies
 ```
 
-All data handling (grid, PCD bands, response parsing, summaries) lives in [`src/logic.js`](src/logic.js) with no DOM or network, so it is unit-tested in CI. Rendering lives in [`src/app.js`](src/app.js).
+All logic (grid, bands, assimilation, skill, wind, plume) is pure and unit-tested; `fetch-data.mjs` was also run end-to-end against mocked APIs (including a 429 and a missing source) before deploying.
 
 ## About the data
 
-Values are **model forecasts** (CAMS, via Open-Meteo) at roughly 0.4° resolution — good for regional patterns such as northern burning-season haze, **not** a replacement for ground stations like [Air4Thai](http://air4thai.pcd.go.th). The snapshot is refreshed every 3 hours.
+The model is **CAMS** (via Open-Meteo, ~0.4°); sensors are **Air4Thai** (PCD). The twin is only as good as sensor coverage: far from any station it falls back to the model. Not for health decisions — use [Air4Thai](http://air4thai.pcd.go.th) for official readings.
 
 ## How this was built with AI
 
 Built with Claude as a pair programmer, following my [ai-dev-playbook](https://github.com/northps/ai-dev-playbook).
 
-- **Split for testability:** pure logic in `logic.js` (unit-tested), rendering in `app.js`.
-- **Verified before pushing:** a headless Chromium run with the CDN and Open-Meteo mocked locally — checked the HUD numbers, search → fly-to, timeline playback, mobile layout and console errors.
-- **Caught in that run:** the map's OSM/CARTO attribution was hidden behind the timeline bar; moved it so licence attribution stays visible.
-- **Caught in production:** fetching 527 locations from every visitor's browser hit Open-Meteo's rate limit (429) right after launch. Mocked tests can't catch quota problems. Fixed by moving the fetch into a scheduled GitHub Action with retry/backoff and serving a static snapshot.
-- **Changed after user feedback:** the first view was 527 3D columns. It looked impressive but was hard to read: no place names, no way to tell which column was which city. Default is now a flat colour field with labelled cities, and the columns moved behind a "3D columns" toggle.
+- **Split for testability:** pure logic in `logic.js` / `twin.js` (unit-tested), rendering in `app.js`.
+- **Verified before pushing:** headless Chromium runs with the CDN and APIs mocked: HUD numbers, search, timeline, fire simulation, mobile layout, console errors.
+- **Caught in those runs:** attribution hidden behind the timeline; the wind animation querying deck.gl before it initialised; fire markers not appearing because an array was mutated in place; a plume so thin it was invisible and one that reached Phuket from Chiang Rai.
+- **Caught in production:** fetching 527 locations from every visitor's browser hit Open-Meteo's rate limit (429). Moved all fetching into the scheduled Action.
+- **Changed after user feedback:** 527 3D columns looked impressive but were hard to read → flat colour field with labelled cities; then "make it a real digital twin" → sensors, assimilation, wind and what-if.
 - **Brief for AI contributors:** [`CLAUDE.md`](CLAUDE.md)
 
 ## Roadmap
-- [ ] Ground-station overlay from Air4Thai
-- [ ] Wind arrows to show where haze is heading
-- [ ] Shareable URL for the selected hour and place
+- [ ] Fire hotspots from NASA FIRMS as automatic plume sources
+- [ ] Hourly sensor history to replay the last 24 h
+- [ ] Shareable URL for the selected hour, place and fires
 
 ## Related
-- [pm25-mcp](https://github.com/northps/pm25-mcp) — the same data as tools for AI assistants
+- [pm25-mcp](https://github.com/northps/pm25-mcp): the same data as tools for AI assistants
 
 ## License
-MIT. Map data © OpenStreetMap contributors, © CARTO. Air-quality data: CAMS via Open-Meteo (CC BY 4.0).
+MIT. Map data © OpenStreetMap contributors, © CARTO. Air-quality model: CAMS via Open-Meteo (CC BY 4.0). Sensors: Air4Thai, Pollution Control Department.
