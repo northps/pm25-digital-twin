@@ -1,14 +1,12 @@
 import {
-  BANDS, classify, buildGrid, chunk, buildUrl, parseResponses, valuesAt, summarize, nearestCell,
+  BANDS, classify, valuesAt, summarize, nearestCell, ageHours, currentHourIndex,
 } from "./logic.js";
 
 const { DeckGL, ColumnLayer, ScatterplotLayer, FlyToInterpolator } = deck;
 
-const BBOX = { south: 5.5, north: 20.5, west: 97.5, east: 105.5 };
-const STEP = 0.5;
-const HOURS = 72;
-const CACHE_KEY = "pm25-twin-v1";
-const CACHE_MS = 30 * 60 * 1000;
+// Pre-fetched by GitHub Actions every 3 h (scripts/fetch-data.mjs) so visitors never hit the API.
+const DATA_URL = "data/latest.json";
+const STALE_HOURS = 12;
 const GEOCODE_URL = "https://geocoding-api.open-meteo.com/v1/search";
 
 const $ = (id) => document.getElementById(id);
@@ -217,45 +215,40 @@ $("search").onsubmit = async (e) => {
 };
 
 // ---------- data ----------
-function readCache() {
-  try {
-    const c = JSON.parse(sessionStorage.getItem(CACHE_KEY));
-    return c && Date.now() - c.at < CACHE_MS ? c.data : null;
-  } catch { return null; }
-}
-function writeCache(data) {
-  try { sessionStorage.setItem(CACHE_KEY, JSON.stringify({ at: Date.now(), data })); } catch { /* quota / private mode */ }
+async function load() {
+  // Cache-bust once an hour so browsers pick up new snapshots without refetching on every visit.
+  const r = await fetch(`${DATA_URL}?h=${Math.floor(Date.now() / 3_600_000)}`);
+  if (!r.ok) throw new Error(`data file ${r.status}`);
+  return r.json();
 }
 
-async function load() {
-  const points = buildGrid(BBOX, STEP);
-  let data = readCache();
-  if (!data) {
-    const responses = await Promise.all(
-      chunk(points, 100).map(async (pts) => {
-        const r = await fetch(buildUrl(pts, HOURS));
-        if (!r.ok) throw new Error(`Open-Meteo ${r.status}`);
-        return r.json();
-      }),
-    );
-    data = parseResponses(responses, points);
-    writeCache(data);
-  }
-  return data;
+function formatUpdated(iso) {
+  const d = new Date(iso);
+  const t = d.toLocaleString("en-GB", {
+    timeZone: "Asia/Bangkok", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit",
+  });
+  const h = ageHours(iso);
+  const ago = h < 1 ? `${Math.max(1, Math.round(h * 60))} min ago` : `${Math.round(h)} h ago`;
+  return `${t} ICT (${ago})`;
 }
 
 buildLegend();
 load()
   .then((data) => {
     state.data = data;
+    state.hour = currentHourIndex(data.times);
     $("hour").max = data.times.length - 1;
-    $("source").textContent =
-      `CAMS forecast via Open-Meteo · ${data.cells.length} cells · ${STEP}° grid · from ${formatTime(data.times[0])}`;
+    $("hour").value = state.hour;
+    const stale = ageHours(data.generatedAt) > STALE_HOURS;
+    $("source").innerHTML =
+      `${data.source ?? "CAMS forecast via Open-Meteo"} · ${data.cells.length} cells · ` +
+      `<span class="${stale ? "stale" : ""}">data updated ${formatUpdated(data.generatedAt)}` +
+      `${stale ? " · may be out of date" : ""}</span> · refreshed every 3 h`;
     $("status").remove();
     render();
   })
   .catch((err) => {
-    $("status").textContent = `Could not load forecast: ${err.message}. Try again in a minute.`;
+    $("status").textContent = `Could not load forecast data (${err.message}). Please try again later.`;
     $("status").classList.add("error");
   });
 

@@ -81,6 +81,7 @@ canvas#detailChart { width: 100%; height: 140px; }
   padding: 12px 18px; border-radius: 10px; background: var(--glass); border: 1px solid var(--line);
   font-size: 14px;
 }
+.stale { color: #ffb74d; }
 .status.error { border-color: #ff1744; color: #ffb3c0; }
 
 /* keep OSM/CARTO attribution visible above the timeline */

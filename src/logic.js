@@ -2,6 +2,9 @@
 
 export const AIR_URL = "https://air-quality-api.open-meteo.com/v1/air-quality";
 
+// Grid shared by the data fetcher and the page.
+export const GRID = { bbox: { south: 5.5, north: 20.5, west: 97.5, east: 105.5 }, step: 0.5, hours: 72 };
+
 // Thailand PCD PM2.5 bands (µg/m³), revised 2023. Upper bound inclusive.
 export const BANDS = [
   { max: 15, level: "Very good", color: [0, 200, 255] },
@@ -83,5 +86,37 @@ export function nearestCell(data, lat, lon) {
     const d = (c.lat - lat) ** 2 + (c.lon - lon) ** 2;
     if (d < bestD) { bestD = d; best = c; }
   }
+  return best;
+}
+
+// ---------- snapshot (pre-fetched data file) ----------
+
+// Round to 1 decimal to keep the data file small.
+export function toSnapshot(data, generatedAt, meta = {}) {
+  return {
+    generatedAt,
+    ...meta,
+    times: data.times,
+    cells: data.cells.map((c) => ({
+      lat: c.lat,
+      lon: c.lon,
+      series: c.series.map((v) => (v == null ? null : Math.round(v * 10) / 10)),
+    })),
+  };
+}
+
+// Hours since the snapshot was generated.
+export function ageHours(generatedAt, now = Date.now()) {
+  return (now - Date.parse(generatedAt)) / 3_600_000;
+}
+
+// Index of the forecast hour closest to "now" (times are ICT, UTC+7, without offset).
+export function currentHourIndex(times, now = Date.now()) {
+  let best = 0;
+  let bestD = Infinity;
+  times.forEach((t, i) => {
+    const d = Math.abs(Date.parse(t + ":00+07:00") - now);
+    if (d < bestD) { bestD = d; best = i; }
+  });
   return best;
 }
