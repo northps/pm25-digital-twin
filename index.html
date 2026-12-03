@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>PM2.5 Digital Twin · Thailand</title>
+  <meta name="description" content="3D PM2.5 digital twin of Thailand with a 72-hour forecast timeline." />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.css" />
+  <link rel="stylesheet" href="src/style.css" />
+  <script src="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/deck.gl@9.4.2/dist.min.js"></script>
+</head>
+<body>
+  <div id="map"></div>
+
+  <header class="hud top">
+    <div class="brand">
+      <span class="pulse"></span>
+      <div>
+        <h1>PM2.5 Digital Twin <span class="dim">· Thailand</span></h1>
+        <p class="dim small" id="source">Loading forecast…</p>
+      </div>
+    </div>
+    <form id="search" class="search" autocomplete="off">
+      <input id="q" type="search" placeholder="Fly to a place… (e.g. Chiang Mai)" />
+    </form>
+  </header>
+
+  <aside class="hud left">
+    <div class="stat">
+      <span class="label">Mean PM2.5</span>
+      <span class="value" id="mean">–</span>
+      <span class="unit">µg/m³</span>
+    </div>
+    <div class="stat">
+      <span class="label">Peak cell</span>
+      <span class="value" id="peak">–</span>
+      <span class="unit" id="peakAt"></span>
+    </div>
+    <div class="stat">
+      <span class="label">Area above moderate</span>
+      <span class="value" id="share">–</span>
+      <span class="unit">%</span>
+    </div>
+    <ul class="legend" id="legend"></ul>
+    <p class="dim small">Column height = PM2.5. Drag to rotate (right-click / ctrl), scroll to zoom, click a column for its forecast.</p>
+  </aside>
+
+  <aside class="hud right hidden" id="detail">
+    <button class="close" id="closeDetail" aria-label="Close">×</button>
+    <h2 id="detailTitle">–</h2>
+    <p class="big"><span id="detailValue">–</span> <span class="unit">µg/m³</span></p>
+    <p id="detailLevel" class="badge">–</p>
+    <canvas id="detailChart" width="320" height="140"></canvas>
+    <p class="dim small">Next 72 h at this cell. Dashed line = selected hour.</p>
+  </aside>
+
+  <footer class="hud bottom">
+    <button id="play" class="play" aria-label="Play">▶</button>
+    <div class="timeline">
+      <canvas id="spark" width="900" height="40"></canvas>
+      <input id="hour" type="range" min="0" max="71" value="0" />
+    </div>
+    <div class="time" id="time">–</div>
+  </footer>
+
+  <div id="status" class="status">Fetching 72-hour forecast for 527 grid cells…</div>
+
+  <script type="module" src="src/app.js"></script>
+</body>
+</html>
