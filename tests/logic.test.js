@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   classify, buildGrid, chunk, buildUrl, parseResponses, valuesAt, summarize, nearestCell,
-  toSnapshot, ageHours, currentHourIndex,
+  toSnapshot, ageHours, currentHourIndex, sampleAt, CITIES, GRID, rampColor, BANDS,
 } from "../src/logic.js";
 
 test("classify follows PCD band edges", () => {
@@ -76,4 +76,31 @@ test("currentHourIndex picks the ICT hour nearest to now", () => {
   const times = ["2026-12-03T09:00", "2026-12-03T10:00", "2026-12-03T11:00"];
   const now = Date.parse("2026-12-03T03:20:00Z"); // 10:20 ICT
   assert.equal(currentHourIndex(times, now), 1);
+});
+
+test("sampleAt interpolates between grid cells and skips missing corners", () => {
+  const grid = { bbox: { south: 0, north: 1, west: 0, east: 1 }, step: 1 };
+  const cell = (v) => ({ series: [v] });
+  const data = { cells: [cell(0), cell(10), cell(20), cell(30)] }; // (0,0) (0,1) (1,0) (1,1)
+  assert.equal(sampleAt(data, 0, 0, 0, grid), 0);
+  assert.equal(sampleAt(data, 0, 0.5, 0.5, grid), 15);
+  assert.equal(sampleAt(data, 0, 0, 0.5, grid), 5);
+  assert.equal(sampleAt(data, 0, 9, 9, grid), 30); // clamped
+  const gap = { cells: [cell(null), cell(10), cell(20), cell(30)] };
+  assert.equal(sampleAt(gap, 0, 0.5, 0.5, grid), 20); // mean of the 3 present corners
+  assert.equal(sampleAt(gap, 0, 0, 0, grid), null);   // exactly on a missing cell
+});
+
+test("all cities sit inside the grid", () => {
+  const { south, north, west, east } = GRID.bbox;
+  assert.ok(CITIES.every((c) => c.lat >= south && c.lat <= north && c.lon >= west && c.lon <= east));
+});
+
+test("rampColor matches band colours at band midpoints and blends between", () => {
+  assert.deepEqual(rampColor(5), BANDS[0].color);
+  assert.deepEqual(rampColor(20), BANDS[1].color);
+  assert.deepEqual(rampColor(500), BANDS[4].color);
+  assert.equal(rampColor(null), null);
+  const mid = rampColor(15);
+  assert.ok(mid.every((c, k) => c >= Math.min(BANDS[0].color[k], BANDS[1].color[k]) && c <= Math.max(BANDS[0].color[k], BANDS[1].color[k])));
 });
