@@ -21,9 +21,12 @@
         <p class="dim small" id="source">Loading forecast…</p>
       </div>
     </div>
+    <div class="tools">
+    <button id="mode" class="mode" type="button">3D columns</button>
     <form id="search" class="search" autocomplete="off">
       <input id="q" type="search" placeholder="Fly to a place… (e.g. Chiang Mai)" />
     </form>
+    </div>
   </header>
 
   <aside class="hud left">
@@ -43,7 +46,7 @@
       <span class="unit">%</span>
     </div>
     <ul class="legend" id="legend"></ul>
-    <p class="dim small">Column height = PM2.5. Drag to rotate (right-click / ctrl), scroll to zoom, click a column for its forecast.</p>
+    <p class="dim small" id="hint">Colour = PM2.5 level. Hover anywhere for the value, click a city for its 72-hour forecast.</p>
   </aside>
 
   <aside class="hud right hidden" id="detail">
@@ -52,7 +55,7 @@
     <p class="big"><span id="detailValue">–</span> <span class="unit">µg/m³</span></p>
     <p id="detailLevel" class="badge">–</p>
     <canvas id="detailChart" width="320" height="140"></canvas>
-    <p class="dim small">Next 72 h at this cell. Dashed line = selected hour.</p>
+    <p class="dim small">Next 72 h here. Dashed line = selected hour.</p>
   </aside>
 
   <footer class="hud bottom">

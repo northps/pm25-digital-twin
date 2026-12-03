@@ -4,9 +4,10 @@ A 3D, time-scrubbable PM2.5 map of Thailand — a small "digital twin" of the ai
 
 **Live demo:** https://northps.github.io/pm25-digital-twin/
 
-- **527 hex columns** on a 0.5° grid; height and colour = PM2.5
+- **Weather-map view:** a smooth PM2.5 colour field over the map, with live values on 15 major cities
+- **Hover anywhere** for the value there; **click a city** (or search any place) for its 72-hour forecast
 - **72-hour timeline** with play/pause and a national-mean sparkline
-- **Click any column** (or search a place) for that cell's 72-hour forecast
+- **3D mode:** 527 hex columns on a 0.5° grid, height = PM2.5
 - Colours follow Thailand's PCD PM2.5 bands (µg/m³): ≤15 very good · ≤25 good · ≤37.5 moderate · ≤75 unhealthy for some · >75 unhealthy
 
 No backend, no API key: a static page using [deck.gl](https://deck.gl) and [MapLibre](https://maplibre.org), fed by a forecast snapshot that GitHub Actions fetches from the [Open-Meteo Air Quality API](https://open-meteo.com/en/docs/air-quality-api) every 3 hours.
@@ -51,6 +52,7 @@ Built with Claude as a pair programmer, following my [ai-dev-playbook](https://g
 - **Verified before pushing:** a headless Chromium run with the CDN and Open-Meteo mocked locally — checked the HUD numbers, search → fly-to, timeline playback, mobile layout and console errors.
 - **Caught in that run:** the map's OSM/CARTO attribution was hidden behind the timeline bar; moved it so licence attribution stays visible.
 - **Caught in production:** fetching 527 locations from every visitor's browser hit Open-Meteo's rate limit (429) right after launch. Mocked tests can't catch quota problems. Fixed by moving the fetch into a scheduled GitHub Action with retry/backoff and serving a static snapshot.
+- **Changed after user feedback:** the first view was 527 3D columns. It looked impressive but was hard to read: no place names, no way to tell which column was which city. Default is now a flat colour field with labelled cities, and the columns moved behind a "3D columns" toggle.
 - **Brief for AI contributors:** [`CLAUDE.md`](CLAUDE.md)
 
 ## Roadmap
