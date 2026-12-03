@@ -1,0 +1,11 @@
+{
+  "name": "pm25-digital-twin",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "3D PM2.5 digital twin of Thailand with a 72-hour forecast timeline",
+  "scripts": {
+    "test": "node --test"
+  },
+  "license": "MIT"
+}
