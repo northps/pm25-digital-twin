@@ -7,7 +7,7 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { GRID, buildGrid, chunk, buildUrl, parseResponses, toSnapshot } from "../src/logic.js";
 import {
-  AIR4THAI_URL, WIND_GRID, buildWindUrl, parseWind, parseAir4Thai,
+  AIR4THAI_URLS, WIND_GRID, buildWindUrl, parseWind, parseAir4Thai,
   obsHourIndex, residuals, skill, appendHistory,
 } from "../src/twin.js";
 
@@ -40,11 +40,22 @@ async function fetchGrid(points, urlFor, label) {
   return out;
 }
 
+// Node's fetch hides the real network error in err.cause (DNS, TLS, timeout, reset…).
+const why = (err) => [err.message, err.cause?.code, err.cause?.message].filter(Boolean).join(" | ");
+
 async function optional(label, fn) {
   try { return await fn(); } catch (err) {
-    console.warn(`${label} unavailable: ${err.message}`);
-    return { error: err.message };
+    console.warn(`${label} unavailable: ${why(err)}`);
+    return { error: why(err) };
   }
+}
+
+async function firstOk(urls, attempts) {
+  const errors = [];
+  for (const url of urls) {
+    try { return await fetchJson(url, attempts); } catch (err) { errors.push(`${url}: ${why(err)}`); }
+  }
+  throw new Error(errors.join(" ; "));
 }
 
 // 1. PM2.5 model (required)
@@ -60,7 +71,7 @@ const wind = await optional("wind", async () =>
 
 // 3. Sensors
 const sensors = await optional("Air4Thai", async () => {
-  const s = parseAir4Thai(await fetchJson(AIR4THAI_URL, 2));
+  const s = parseAir4Thai(await firstOk(AIR4THAI_URLS, 2));
   if (!s.stations.length) throw new Error("no live stations in response");
   console.log(`Air4Thai: ${s.stations.length} live / ${s.total} stations, newest ${s.newest}`);
   return s;
