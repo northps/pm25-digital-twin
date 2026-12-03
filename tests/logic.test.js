@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   classify, buildGrid, chunk, buildUrl, parseResponses, valuesAt, summarize, nearestCell,
+  toSnapshot, ageHours, currentHourIndex,
 } from "../src/logic.js";
 
 test("classify follows PCD band edges", () => {
@@ -56,4 +57,23 @@ test("summarize ignores missing values", () => {
 test("nearestCell picks the closest point", () => {
   const data = parseResponses([[loc([1, 1]), loc([2, 2]), loc([3, 3])]], pts);
   assert.deepEqual([nearestCell(data, 2.2, 1.9).lat], [2]);
+});
+
+test("toSnapshot rounds values and keeps nulls", () => {
+  const data = { times: ["t0"], cells: [{ lat: 1, lon: 2, series: [12.345, null] }] };
+  const s = toSnapshot(data, "2026-12-03T03:00:00Z", { source: "x" });
+  assert.equal(s.generatedAt, "2026-12-03T03:00:00Z");
+  assert.equal(s.source, "x");
+  assert.deepEqual(s.cells[0].series, [12.3, null]);
+});
+
+test("ageHours measures from generatedAt", () => {
+  const now = Date.parse("2026-12-03T06:00:00Z");
+  assert.equal(ageHours("2026-12-03T03:00:00Z", now), 3);
+});
+
+test("currentHourIndex picks the ICT hour nearest to now", () => {
+  const times = ["2026-12-03T09:00", "2026-12-03T10:00", "2026-12-03T11:00"];
+  const now = Date.parse("2026-12-03T03:20:00Z"); // 10:20 ICT
+  assert.equal(currentHourIndex(times, now), 1);
 });
