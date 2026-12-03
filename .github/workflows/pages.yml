@@ -27,6 +27,24 @@ jobs:
         with:
           node-version: 22
       - run: npm test
+      # Air4Thai's server does not send its intermediate certificate, so Node rejects it
+      # (UNABLE_TO_VERIFY_LEAF_SIGNATURE) even though browsers accept it. Fetch the missing
+      # intermediate from the leaf's AIA URL, check it chains to a system root, then trust it.
+      # Verification stays on; if anything fails the twin just runs without sensors.
+      - name: Complete Air4Thai TLS chain
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"   # keep cert files out of the published site
+          host=air4thai.pcd.go.th
+          echo | openssl s_client -connect "$host:443" -servername "$host" 2>/dev/null | openssl x509 > leaf.pem
+          url=$(openssl x509 -in leaf.pem -noout -text | grep -m1 -oP 'CA Issuers - URI:\K\S+')
+          echo "intermediate: $url"
+          curl -fsSL "$url" -o inter.bin
+          openssl x509 -inform DER -in inter.bin -out inter.pem 2>/dev/null || openssl x509 -in inter.bin -out inter.pem
+          openssl verify -CAfile /etc/ssl/certs/ca-certificates.crt inter.pem
+          openssl verify -CAfile /etc/ssl/certs/ca-certificates.crt -untrusted inter.pem leaf.pem
+          echo "NODE_EXTRA_CA_CERTS=$PWD/inter.pem" >> "$GITHUB_ENV"
       - name: Fetch forecast snapshot
         run: npm run data
       - uses: actions/upload-pages-artifact@v3
