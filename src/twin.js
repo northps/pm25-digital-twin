@@ -4,7 +4,10 @@ import { GRID, bilinear, sampleAt, chunk } from "./logic.js";
 
 // ---------- sensors (Air4Thai, Pollution Control Department) ----------
 
-export const AIR4THAI_URL = "http://air4thai.pcd.go.th/services/getNewAQI_JSON.php";
+export const AIR4THAI_URLS = [
+  "https://air4thai.pcd.go.th/services/getNewAQI_JSON.php",
+  "http://air4thai.pcd.go.th/services/getNewAQI_JSON.php",
+];
 const ictMs = (t) => Date.parse(`${t}:00+07:00`);
 
 // Keep fixed stations with a valid PM2.5 reading taken within `maxAgeHours` of the newest reading.
